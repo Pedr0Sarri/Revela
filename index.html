@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f0f0f">
+<meta name="description" content="Editor de fotos simples que funciona offline.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Revela">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Revela — editor de fotos</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#0f0f0f;--p1:#171717;--p2:#222;--ln:#2c2c2c;--t1:#ededed;--t2:#9a9a9a;--ac:#f2a541;--f:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--t1);font:15px/1.4 var(--f);-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+[hidden]{display:none!important}
+#app{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;height:100vh;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--ln)}
+.logo{font-weight:700;letter-spacing:.02em;display:flex;align-items:center;gap:9px;font-size:17px}
+.logo i{width:20px;height:20px;border-radius:50%;border:3px solid var(--ac);position:relative}
+.logo i::after{content:"";position:absolute;width:5px;height:5px;border-radius:50%;background:var(--ac);left:2px;top:2px}
+.sp{flex:1}
+button{font:inherit;color:inherit;background:var(--p2);border:1px solid var(--ln);border-radius:10px;height:38px;padding:0 14px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+button.pri{background:var(--ac);color:#111;border-color:var(--ac);font-weight:600}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+#stage{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#cv{display:block;box-shadow:0 10px 40px rgba(0,0,0,.6);touch-action:none}
+#empty{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:24px;max-width:360px}
+#empty .big{height:auto;padding:28px 34px;border-radius:18px;border:1.5px dashed #444;background:var(--p1);font-size:17px;display:flex;flex-direction:column;align-items:center;gap:10px}
+#empty .big{position:relative;overflow:hidden;padding:26px 40px 24px;gap:14px}
+#empty .big:hover{border-color:#666}
+/* câmera animada: respira, aperta o botão, o obturador fecha e o flash dispara */
+.cam{width:132px;height:99px;overflow:visible;animation:camBob 3.6s ease-in-out infinite;transform-origin:50% 80%}
+.cam *{transform-box:fill-box;transform-origin:center}
+.cam .shbtn{animation:camPress 3.6s infinite}
+.cam .flash{animation:camFlash 3.6s infinite}
+.cam .shut{transform:scale(0);animation:camShut 3.6s infinite}
+.cam .glint{animation:camGlint 3.6s ease-in-out infinite}
+.cam .iris{animation:camIris 3.6s ease-in-out infinite}
+.burst{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 38%,rgba(255,255,255,.55),rgba(255,255,255,0) 60%);opacity:0;animation:camBurst 3.6s infinite}
+@keyframes camBob{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-4px) rotate(-1.5deg)}60%{transform:translateY(0) rotate(0)}70%{transform:translateY(1px) scale(.985)}76%{transform:translateY(0) scale(1)}}
+@keyframes camPress{0%,64%,78%,100%{transform:translateY(0)}68%,74%{transform:translateY(2.5px)}}
+@keyframes camFlash{0%,69%,82%,100%{fill:#5a5a5a;filter:none}71%,75%{fill:#fff;filter:drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px #fff)}}
+@keyframes camShut{0%,66%,82%,100%{transform:scale(0)}71%,75%{transform:scale(1)}}
+@keyframes camGlint{0%,100%{transform:translate(0,0)}50%{transform:translate(3px,2px)}}
+@keyframes camIris{0%,100%{transform:scale(1)}40%{transform:scale(.8)}}
+@keyframes camBurst{0%,70%,86%,100%{opacity:0}72%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.cam,.cam *,.burst{animation:none!important}}
+/* botão de trocar foto */
+#bOpen svg{width:18px;height:18px;flex:none}
+#bOpen{display:inline-flex;align-items:center;gap:7px}
+#bOpen.loaded{border-color:var(--ac);color:var(--ac);background:rgba(242,165,65,.08)}
+@media (max-width:380px){#bOpen.loaded .lbl{display:none}#bOpen.loaded{padding:0 11px}}
+#empty p{margin:0;color:var(--t2);font-size:14px}
+#stage.drag #empty .big{border-color:var(--ac)}
+#bCompare{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(20,20,20,.8);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-color:rgba(255,255,255,.15);font-size:13px;height:34px;border-radius:17px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#bCompare.on{background:var(--t1);color:#111}
+#panel{background:var(--p1);border-top:1px solid var(--ln);padding:8px 0 12px}
+#panel>div{max-width:760px;margin:0 auto}
+.tabs{display:flex;gap:2px;padding:0 10px 6px}
+.tabs button{background:none;border:none;height:34px;padding:0 12px;color:var(--t2);border-radius:0}
+.tabs button.on{color:var(--t1);box-shadow:inset 0 -2px var(--ac)}
+.slrow{display:flex;align-items:center;gap:10px;padding:2px 16px 0;font-size:14px;color:var(--t2)}
+.slrow output{color:var(--t1);font-variant-numeric:tabular-nums;min-width:4ch;text-align:right}
+.slrow button{height:28px;padding:0 10px;font-size:13px;border-radius:8px}
+#sl{width:calc(100% - 32px);margin:6px 16px 10px;accent-color:var(--ac);height:30px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 14px 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:34px;border-radius:17px;padding:0 14px;font-size:14px;position:relative;white-space:nowrap}
+.chip.on{background:var(--t1);color:#111;border-color:var(--t1)}
+.chip.mod::after{content:"";position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--ac)}
+.preset{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;height:auto;padding:4px 2px;font-size:13px;color:var(--t2)}
+.preset canvas{width:72px;height:72px;border-radius:10px;border:2px solid transparent;display:block}
+.preset.on{color:var(--t1)}.preset.on canvas{border-color:var(--ac)}
+.rotrow{display:flex;gap:8px;flex-wrap:wrap;padding:6px 14px}
+.rotrow button{flex:1 1 120px}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 190px);transform:translateX(-50%);background:#f4f4f4;color:#111;padding:10px 16px;border-radius:12px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:20;max-width:calc(100% - 32px);text-align:center;transition:opacity .25s}
+#toast.out{opacity:0;pointer-events:none}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:30}
+#sheet .box{width:min(460px,100%);background:var(--p1);border:1px solid var(--ln);border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+#sheet img{max-width:100%;max-height:40vh;object-fit:contain;border-radius:6px;align-self:center}
+#sheet .acts{display:flex;gap:8px}#sheet .acts button{flex:1;height:44px}
+#sheet small{color:var(--t2);text-align:center}
+@media (min-width:700px){#sheet{align-items:center}#sheet .box{border-radius:18px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span class="logo"><i></i>Revela</span>
+    <span class="sp"></span>
+    <button id="bInstall" hidden>Instalar</button>
+    <button id="bOpen" title="Escolher outra foto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg><span class="lbl">Abrir</span></button>
+    <button id="bExport" class="pri" disabled>Exportar</button>
+  </header>
+
+  <main id="stage">
+    <div id="empty">
+      <button class="big" id="bOpenBig">
+        <span class="burst"></span>
+        <svg class="cam" viewBox="0 0 120 90" aria-hidden="true">
+          <rect class="shbtn" x="16" y="9" width="18" height="8" rx="2.5" fill="#5a5a5a"/>
+          <path d="M40 17 l7-10 h26 l7 10" fill="#2a2a2a" stroke="#555" stroke-width="2" stroke-linejoin="round"/>
+          <rect x="5" y="17" width="110" height="68" rx="11" fill="#232323" stroke="#555" stroke-width="2"/>
+          <rect x="5" y="40" width="110" height="22" fill="#1b1b1b"/>
+          <rect class="flash" x="92" y="24" width="15" height="9" rx="2" fill="#5a5a5a"/>
+          <circle cx="60" cy="51" r="27" fill="#141414" stroke="#f2a541" stroke-width="4.5"/>
+          <circle cx="60" cy="51" r="19" fill="#0a0a0a" stroke="#333" stroke-width="2"/>
+          <circle class="iris" cx="60" cy="51" r="11" fill="#1d2b3d"/>
+          <circle class="glint" cx="53" cy="44" r="3.6" fill="#fff" opacity=".75"/>
+          <circle class="shut" cx="60" cy="51" r="19" fill="#f2a541"/>
+        </svg>
+        Escolher uma foto
+      </button>
+      <p>JPG, PNG, WEBP ou HEIC. A foto fica só no seu aparelho, nada é enviado para a internet.</p>
+      <p id="iosHint" hidden>No iPhone, para instalar: toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</p>
+    </div>
+    <canvas id="cv" hidden></canvas>
+    <button id="bCompare" hidden>Segure para ver o original</button>
+  </main>
+
+  <section id="panel" hidden>
+    <div>
+      <div class="tabs" role="tablist">
+        <button data-tab="adj" class="on">Ajustes</button>
+        <button data-tab="pre">Filtros</button>
+        <button data-tab="rot">Girar</button>
+      </div>
+      <div id="tab-adj">
+        <div class="slrow"><span id="slName">Exposição</span><span class="sp"></span><output id="slVal">0</output><button id="bZero">Zerar</button></div>
+        <input type="range" id="sl" min="-100" max="100" step="1" value="0" aria-labelledby="slName">
+        <div class="chips" id="tools"></div>
+      </div>
+      <div id="tab-pre" hidden><div class="chips" id="presets"></div></div>
+      <div id="tab-rot" hidden>
+        <div class="rotrow">
+          <button data-rot="-90">↺ Girar à esquerda</button>
+          <button data-rot="90">↻ Girar à direita</button>
+          <button id="bFlip">⇋ Espelhar</button>
+          <button id="bResetAll">Desfazer tudo</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<input type="file" id="file" accept="image/*,.heic,.heif" hidden>
+<div id="toast" class="out" role="status"></div>
+<div id="sheet" hidden>
+  <div class="box">
+    <img id="sheetImg" alt="Foto editada">
+    <small id="sheetInfo"></small>
+    <div class="acts">
+      <button id="bShare" class="pri" hidden>Compartilhar / Salvar</button>
+      <button id="bDown">Baixar</button>
+      <button id="bClose">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+
+/* ---------- ferramentas e filtros ---------- */
+const TOOLS = [
+  {k:'exp',        n:'Exposição'},
+  {k:'contrast',   n:'Contraste'},
+  {k:'highlights', n:'Realces'},
+  {k:'shadows',    n:'Sombras'},
+  {k:'temp',       n:'Temperatura'},
+  {k:'tint',       n:'Matiz'},
+  {k:'sat',        n:'Saturação'},
+  {k:'fade',       n:'Desbotar',   min:0},
+  {k:'vignette',   n:'Vinheta'},
+  {k:'grain',      n:'Granulação', min:0},
+];
+const ZERO = Object.fromEntries(TOOLS.map(t => [t.k, 0]));
+const PRESETS = [
+  {n:'Original', v:{}},
+  {n:'Natural',  v:{exp:6, contrast:10, sat:8, shadows:10}},
+  {n:'Filme',    v:{temp:14, contrast:-8, fade:30, grain:35, sat:-12, vignette:25}},
+  {n:'P&B',      v:{sat:-100, contrast:28, grain:18, vignette:15}},
+  {n:'Frio',     v:{temp:-28, tint:6, contrast:12, highlights:-10}},
+  {n:'Vívido',   v:{sat:38, contrast:22, shadows:18, highlights:-12}},
+  {n:'Retrô',    v:{temp:30, tint:12, fade:42, sat:-25, vignette:38, grain:22, contrast:-6}},
+  {n:'Noite',    v:{exp:-12, temp:-18, contrast:26, sat:-20, vignette:45}},
+];
+
+/* ---------- estado ---------- */
+let S = {...ZERO}, cur = 'exp', img = null, imgURL = null, fileName = 'foto';
+let rot = 0, flip = false, prevSrc = null, prevOut = null, presetIdx = 0;
+const cv = $('#cv'), ctx = cv.getContext('2d', {willReadFrequently:true});
+const stage = $('#stage');
+
+/* ---------- processamento de pixels ---------- */
+function hash(x, y){
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function process(src, dst, s){
+  const w = src.width, h = src.height, d = src.data, o = dst.data;
+  const ex = Math.pow(2, s.exp / 50);              // ±2 stops
+  const ct = 1 + s.contrast / 100;
+  const hl = s.highlights / 100 * 0.3, sh = s.shadows / 100 * 0.3;
+  const tp = s.temp / 100 * 0.14, ti = s.tint / 100 * 0.10;
+  const sat = 1 + s.sat / 100;
+  const fd = s.fade / 100 * 0.2;
+  const vg = s.vignette / 100, gr = s.grain / 100 * 0.16;
+  const cell = Math.max(1, w / 1100);              // grão do mesmo tamanho na prévia e no arquivo final
+  const cx = w / 2, cy = h / 2;
+  let i = 0;
+  for (let y = 0; y < h; y++){
+    const dy = (y - cy) / cy, dy2 = dy * dy, gy = (y / cell) | 0;
+    for (let x = 0; x < w; x++, i += 4){
+      let r = d[i] / 255, g = d[i+1] / 255, b = d[i+2] / 255;
+      r *= ex; g *= ex; b *= ex;
+      r += tp; b -= tp; g -= ti; r += ti * .5; b += ti * .5;
+      if (hl || sh){
+        const l = .2126*r + .7152*g + .0722*b;
+        const hw = l > .5 ? Math.min(1, (l - .5) * 2) : 0;
+        const sw = l < .5 ? Math.min(1, (.5 - l) * 2) : 0;
+        const dl = hl * hw * hw + sh * sw * sw;
+        r += dl; g += dl; b += dl;
+      }
+      r = (r - .5) * ct + .5; g = (g - .5) * ct + .5; b = (b - .5) * ct + .5;
+      if (sat !== 1){
+        const l = .2126*r + .7152*g + .0722*b;
+        r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
+      }
+      if (fd){ r = r * (1 - fd) + fd; g = g * (1 - fd) + fd; b = b * (1 - fd) + fd; }
+      if (vg){
+        const dx = (x - cx) / cx;
+        let f = (dx*dx + dy2) / 2; if (f > 1) f = 1;
+        f = f * Math.sqrt(f);
+        if (vg > 0){ const k = 1 - vg * .85 * f; r *= k; g *= k; b *= k; }
+        else { const k = -vg * .7 * f; r += (1-r)*k; g += (1-g)*k; b += (1-b)*k; }
+      }
+      if (gr){ const n = (hash((x / cell) | 0, gy) - .5) * gr; r += n; g += n; b += n; }
+      o[i]   = r <= 0 ? 0 : r >= 1 ? 255 : r * 255 + .5;
+      o[i+1] = g <= 0 ? 0 : g >= 1 ? 255 : g * 255 + .5;
+      o[i+2] = b <= 0 ? 0 : b >= 1 ? 255 : b * 255 + .5;
+      o[i+3] = d[i+3];
+    }
+  }
+}
+
+/* ---------- desenhar a foto (com giro/espelho) ---------- */
+function drawSource(maxSide, square){
+  const w0 = img.naturalWidth, h0 = img.naturalHeight;
+  const sc = Math.min(1, maxSide / (square ? Math.min(w0, h0) : Math.max(w0, h0)));
+  const w = Math.max(1, Math.round(w0 * sc)), h = Math.max(1, Math.round(h0 * sc));
+  const cw = square ? maxSide : (rot % 180 ? h : w), ch = square ? maxSide : (rot % 180 ? w : h);
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+  const x = c.getContext('2d', {willReadFrequently:true});
+  x.translate(cw / 2, ch / 2); x.rotate(rot * Math.PI / 180); if (flip) x.scale(-1, 1);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, -w / 2, -h / 2, w, h);
+  return x.getImageData(0, 0, cw, ch);
+}
+function previewMax(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  return Math.min(1600, Math.round(Math.max(stage.clientWidth, stage.clientHeight) * dpr));
+}
+function fitCanvas(){
+  if (!prevSrc) return;
+  const pad = 16, aw = stage.clientWidth - pad * 2, ah = stage.clientHeight - pad * 2 - 44;
+  const k = Math.min(aw / prevSrc.width, ah / prevSrc.height);
+  cv.style.width = Math.round(prevSrc.width * k) + 'px';
+  cv.style.height = Math.round(prevSrc.height * k) + 'px';
+}
+function setupPreview(){
+  prevSrc = drawSource(previewMax());
+  cv.width = prevSrc.width; cv.height = prevSrc.height;
+  prevOut = new ImageData(prevSrc.width, prevSrc.height);
+  fitCanvas(); renderNow();
+}
+let pending = false, comparing = false;
+function renderNow(){ process(prevSrc, prevOut, S); if (!comparing) ctx.putImageData(prevOut, 0, 0); }
+function schedule(){
+  if (pending || !prevSrc) return;
+  pending = true;
+  requestAnimationFrame(() => { pending = false; renderNow(); });
+}
+
+/* ---------- miniaturas dos filtros ---------- */
+function buildPresets(){
+  const box = $('#presets'); box.innerHTML = '';
+  const small = img ? drawSource(144, true) : null;
+  PRESETS.forEach((p, idx) => {
+    const b = document.createElement('button'); b.className = 'preset' + (idx === presetIdx ? ' on' : '');
+    const c = document.createElement('canvas'); c.width = c.height = 144;
+    if (small){ const out = new ImageData(144, 144); process(small, out, {...ZERO, ...p.v}); c.getContext('2d').putImageData(out, 0, 0); }
+    b.append(c, document.createTextNode(p.n));
+    b.onclick = () => { presetIdx = idx; S = {...ZERO, ...p.v}; syncUI(); schedule();
+      box.querySelectorAll('.preset').forEach((e, j) => e.classList.toggle('on', j === idx)); };
+    box.append(b);
+  });
+}
+
+/* ---------- interface ---------- */
+const sl = $('#sl');
+function buildTools(){
+  const box = $('#tools');
+  TOOLS.forEach(t => {
+    const b = document.createElement('button'); b.className = 'chip'; b.textContent = t.n; b.dataset.k = t.k;
+    b.onclick = () => { cur = t.k; syncUI(); };
+    box.append(b);
+  });
+}
+function syncUI(){
+  const t = TOOLS.find(t => t.k === cur);
+  $('#slName').textContent = t.n;
+  sl.min = t.min ?? -100; sl.max = 100; sl.value = S[cur];
+  $('#slVal').textContent = (S[cur] > 0 ? '+' : '') + S[cur];
+  document.querySelectorAll('#tools .chip').forEach(c => {
+    c.classList.toggle('on', c.dataset.k === cur);
+    c.classList.toggle('mod', S[c.dataset.k] !== 0);
+  });
+}
+sl.addEventListener('input', () => { S[cur] = +sl.value; syncUI(); schedule(); });
+$('#bZero').onclick = () => { S[cur] = 0; syncUI(); schedule(); };
+$('#slName').parentElement.addEventListener('dblclick', () => { S[cur] = 0; syncUI(); schedule(); });
+
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  ['adj','pre','rot'].forEach(k => $('#tab-' + k).hidden = k !== b.dataset.tab);
+});
+document.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => {
+  rot = (rot + +b.dataset.rot + 360) % 360; setupPreview(); buildPresets();
+});
+$('#bFlip').onclick = () => { flip = !flip; setupPreview(); buildPresets(); };
+$('#bResetAll').onclick = () => { S = {...ZERO}; rot = 0; flip = false; presetIdx = 0; syncUI(); setupPreview(); buildPresets(); };
+
+/* comparar com o original */
+const bCmp = $('#bCompare');
+const showOrig = e => { e.preventDefault(); comparing = true; bCmp.classList.add('on'); ctx.putImageData(prevSrc, 0, 0); };
+const showEdit = () => { if (!comparing) return; comparing = false; bCmp.classList.remove('on'); ctx.putImageData(prevOut, 0, 0); };
+bCmp.addEventListener('pointerdown', showOrig);
+['pointerup','pointerleave','pointercancel'].forEach(ev => bCmp.addEventListener(ev, showEdit));
+bCmp.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- abrir foto ---------- */
+const fileIn = $('#file');
+$('#bOpen').onclick = $('#bOpenBig').onclick = () => fileIn.click();
+fileIn.onchange = () => { if (fileIn.files[0]) load(fileIn.files[0]); fileIn.value = ''; };
+stage.addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('drag'); });
+stage.addEventListener('dragleave', () => stage.classList.remove('drag'));
+stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (f) load(f); });
+window.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f) load(f); });
+
+function load(file){
+  const url = URL.createObjectURL(file);
+  const im = new Image();
+  im.onload = () => {
+    if (imgURL) URL.revokeObjectURL(imgURL);
+    img = im; imgURL = url; fileName = (file.name || 'foto').replace(/\.[^.]+$/, '') || 'foto';
+    S = {...ZERO}; rot = 0; flip = false; presetIdx = 0;
+    $('#empty').hidden = true; cv.hidden = false; bCmp.hidden = false; $('#panel').hidden = false;
+    $('#bExport').disabled = false;
+    $('#bOpen').classList.add('loaded'); $('#bOpen .lbl').textContent = 'Trocar foto';
+    requestAnimationFrame(() => { setupPreview(); buildPresets(); syncUI(); });
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); toast('Não consegui abrir esse arquivo. Tente JPG, PNG ou WEBP.'); };
+  im.src = url;
+}
+
+let rT;
+window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { if (img) setupPreview(); }, 150); });
+
+/* ---------- exportar ---------- */
+let lastBlob = null, lastName = '';
+$('#bExport').onclick = async () => {
+  const btn = $('#bExport'); btn.disabled = true; toast('Preparando a foto…', 0);
+  await new Promise(r => setTimeout(r, 60));
+  try {
+    const src = drawSource(4096), out = new ImageData(src.width, src.height);
+    process(src, out, S);
+    const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+    c.getContext('2d').putImageData(out, 0, 0);
+    lastBlob = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(), 'image/jpeg', 0.92));
+    lastName = fileName + '-revela.jpg';
+    $('#sheetImg').src && URL.revokeObjectURL($('#sheetImg').src);
+    $('#sheetImg').src = URL.createObjectURL(lastBlob);
+    $('#sheetInfo').textContent = `${src.width} × ${src.height} px · ${(lastBlob.size / 1048576).toFixed(1)} MB · JPG`;
+    const f = new File([lastBlob], lastName, {type:'image/jpeg'});
+    $('#bShare').hidden = !(navigator.canShare && navigator.canShare({files:[f]}));
+    hideToast(); $('#sheet').hidden = false;
+  } catch (e) {
+    toast('A foto é grande demais para este aparelho. Tente uma menor.');
+  }
+  btn.disabled = false;
+};
+$('#bShare').onclick = async () => {
+  try { await navigator.share({files:[new File([lastBlob], lastName, {type:'image/jpeg'})]}); $('#sheet').hidden = true; }
+  catch (e) { if (e.name !== 'AbortError') toast('Não deu para compartilhar. Use "Baixar".'); }
+};
+$('#bDown').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(lastBlob); a.download = lastName;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Foto salva: ' + lastName);
+};
+$('#bClose').onclick = () => $('#sheet').hidden = true;
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') $('#sheet').hidden = true; });
+
+/* ---------- avisos ---------- */
+let tT;
+function toast(msg, ms = 2600){
+  const t = $('#toast'); t.textContent = msg; t.classList.remove('out');
+  clearTimeout(tT); if (ms) tT = setTimeout(hideToast, ms);
+}
+function hideToast(){ $('#toast').classList.add('out'); }
+
+/* ---------- instalar como app ---------- */
+let deferred = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('#bInstall').hidden = false; });
+$('#bInstall').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('#bInstall').hidden = true; };
+window.addEventListener('appinstalled', () => $('#bInstall').hidden = true);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone) $('#iosHint').hidden = false;
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+buildTools(); syncUI();
+</script>
+</body>
+</html>
